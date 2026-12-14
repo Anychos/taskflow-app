@@ -1,0 +1,141 @@
+name: taskflow-langfuse
+
+x-observability: &observability
+  NEXTAUTH_URL: http://127.0.0.1:3002
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?Set LANGFUSE_DB_PASSWORD}@postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:?Set LANGFUSE_SALT}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?Set LANGFUSE_ENCRYPTION_KEY}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_IN_APP_AGENT_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?Set LANGFUSE_CLICKHOUSE_PASSWORD}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:?Set LANGFUSE_REDIS_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD:?Set LANGFUSE_S3_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://storage:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://storage:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+
+x-observability-dependencies: &observability-dependencies
+  postgres:
+    condition: service_healthy
+  clickhouse:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  storage-init:
+    condition: service_completed_successfully
+
+services:
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:4.93.0
+    environment:
+      <<: *observability
+      HOSTNAME: "0.0.0.0"
+      NEXTAUTH_SECRET: ${LANGFUSE_WEB_SECRET:?Set LANGFUSE_WEB_SECRET}
+      LANGFUSE_DISABLE_SIGNUP_ONBOARDING: "true"
+      LANGFUSE_INIT_ORG_ID: taskflow-lab
+      LANGFUSE_INIT_ORG_NAME: TaskFlow Lab
+      LANGFUSE_INIT_PROJECT_ID: taskflow-ai
+      LANGFUSE_INIT_PROJECT_NAME: TaskFlow AI
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-instructor@example.com}
+      LANGFUSE_INIT_USER_NAME: TaskFlow Instructor
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?Set LANGFUSE_INIT_USER_PASSWORD}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?Set LANGFUSE_PUBLIC_KEY}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?Set LANGFUSE_SECRET_KEY}
+    ports: ["127.0.0.1:3002:3000"]
+    depends_on: *observability-dependencies
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://127.0.0.1:3000/api/public/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.93.0
+    environment: *observability
+    depends_on: *observability-dependencies
+  postgres:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, langfuse, -d, langfuse]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD}
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://localhost:8123/ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  storage:
+    image: rustfs/rustfs:1.0.0
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: langfuse
+      RUSTFS_SECRET_KEY: ${LANGFUSE_S3_PASSWORD}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes: [storage:/data]
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:9000/health']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  storage-init:
+    image: rustfs/rustfs:1.0.0
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        curl -fsS -I --aws-sigv4 "aws:amz:us-east-1:s3" -u "langfuse:$$S3_PASSWORD" http://storage:9000/langfuse >/dev/null 2>&1 ||
+        curl -fsS -X PUT --aws-sigv4 "aws:amz:us-east-1:s3" -u "langfuse:$$S3_PASSWORD" http://storage:9000/langfuse
+    environment:
+      S3_PASSWORD: ${LANGFUSE_S3_PASSWORD}
+    depends_on:
+      storage:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --requirepass, '${LANGFUSE_REDIS_PASSWORD}', --maxmemory-policy, noeviction]
+    environment:
+      REDISCLI_AUTH: ${LANGFUSE_REDIS_PASSWORD}
+    volumes: [redis:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:
+  clickhouse:
+  clickhouse_logs:
+  storage:
+  redis:

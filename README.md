@@ -12,6 +12,10 @@ TaskFlow — учебный менеджер личных задач и поли
 | **Android** · Kotlin, Jetpack Compose | Задачи и уведомления через API, демонстрационный режим без сервера, настройки подключения в debug. | Appium, навигацию, восстановление сессии, пагинацию и потерю сети. |
 | **Performance и мониторинг** · Docker Compose, Prometheus, Grafana | Изолированные Core и Full, лимиты LOW / MEDIUM / HIGH, генератор данных, метрики приложения и семь дашбордов. | Load, Stress, Spike, Soak и Volume Testing. Анализ P95/P99, пула подключений, SQL-запросов, очередей и Outbox. |
 
+## TaskFlow AI
+
+Knowledge Assistant добавляет локальный RAG, базу знаний Northstar Digital, диагностику запросов и управляемые учебные сценарии. Для практики понадобятся модель ответов и embedding-модель в LM Studio. См. [быстрый старт](docs/ai/AI_QUICK_START.md), [API](docs/ai/AI_API.md) и [практикум](docs/ai/AI_PRACTICE_TASKS.md).
+
 ## Быстрый запуск веб-приложения
 
 Понадобятся Docker Desktop в режиме Linux containers, Docker Compose v2 и PowerShell. Команды выполняются из корня репозитория. Перед первым запуском создайте `.env` и задайте в нём локальный `POSTGRES_PASSWORD`.

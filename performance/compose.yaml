@@ -51,6 +51,8 @@ x-notification: &notification
 services:
   db:
     <<: *postgres
+    image: taskflow-postgres:17.9-vector0.8.7
+    build: ../postgres
     environment:
       POSTGRES_DB: taskflow_performance
       POSTGRES_USER: taskflow_perf

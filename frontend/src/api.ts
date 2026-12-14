@@ -41,7 +41,8 @@ export async function api<T>(
   notifyExpired = true,
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (method !== "GET" && !["/auth/login", "/auth/register"].includes(path)) {
     if (!csrf)
       csrf = (await api<{ csrf_token: string }>("/auth/csrf")).csrf_token;
@@ -51,7 +52,7 @@ export async function api<T>(
     method,
     credentials: "same-origin",
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   if (!response.ok) {
     if (

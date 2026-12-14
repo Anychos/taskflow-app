@@ -1,4 +1,4 @@
-from pydantic import Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -38,6 +38,21 @@ class Settings(BaseSettings):
     rabbitmq_vhost: str = "taskflow"
     rabbitmq_exchange: str = "taskflow.events"
     rabbitmq_queue: str = "notification.events"
+    ai_enabled: bool = False
+    ai_lab_enabled: bool = False
+    llm_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:41234/v1")
+    llm_api_key: SecretStr = SecretStr("local")
+    llm_model_id: str = ""
+    llm_timeout_seconds: float = Field(default=120, gt=0, le=300)
+    embedding_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:41234/v1")
+    embedding_api_key: SecretStr = SecretStr("local")
+    embedding_model_id: str = ""
+    embedding_timeout_seconds: float = Field(default=60, gt=0, le=180)
+    ai_context_window: int = Field(default=10000, ge=2048, le=262144)
+    langfuse_enabled: bool = False
+    langfuse_host: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3002")
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
 
     @property
     def database_url(self) -> URL:

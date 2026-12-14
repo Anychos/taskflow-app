@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import logging
 import sys
+from threading import Event, Thread
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -12,13 +13,25 @@ from app.auth import router as auth_router
 from app.tasks import router as tasks_router
 from app.notification_proxy import router as notification_router
 from app.errors import ERROR_RESPONSES, install_handlers
+from app.ai.indexing import poll_jobs
+from app.ai.router import LimitUpload, base as ai_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-    yield
-    engine.dispose()
+    stopped = Event()
+    worker = None
+    if settings.ai_enabled:
+        worker = Thread(target=poll_jobs, args=(stopped,), daemon=True, name="ai-indexing")
+        worker.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        if worker:
+            worker.join(timeout=3)
+        engine.dispose()
 
 
 app = FastAPI(title="TaskFlow API", version="1.0.0", lifespan=lifespan)
@@ -26,6 +39,8 @@ install_handlers(app)
 app.include_router(auth_router)
 app.include_router(tasks_router)
 app.include_router(notification_router)
+app.include_router(ai_router)
+app.add_middleware(LimitUpload)
 if settings.metrics_enabled:
     from app.http_metrics import instrument_http
 

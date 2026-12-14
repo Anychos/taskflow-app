@@ -7,9 +7,11 @@ import { Notifications } from "./Notifications";
 export function Tasks({
   user,
   onLogout,
+  aiEnabled,
 }: {
   user: User;
   onLogout: () => void;
+  aiEnabled?: boolean;
 }) {
   const [data, setData] = useState<TaskList | null>(null);
   const [counts, setCounts] = useState({ total: 0, progress: 0, done: 0 });
@@ -101,6 +103,7 @@ export function Tasks({
           <span aria-hidden="true">▤</span> My Tasks{" "}
           <span className="nav-count">{counts.total}</span>
         </a>
+        {aiEnabled && <a className="ai-nav-link" href="/ai">AI Assistant</a>}
         <div className="sidebar-footer">
           <strong>A little progress, every day.</strong>
           <p>Keep it simple. Keep moving.</p>

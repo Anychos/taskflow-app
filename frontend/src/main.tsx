@@ -4,6 +4,8 @@ import { api, ApiError, clearCsrf, message, User } from "./api";
 import { Brand, ErrorNote } from "./components";
 import { Auth } from "./Auth";
 import { Tasks } from "./Tasks";
+import { AiWorkspace } from "./ai/AiWorkspace";
+import { type Setup } from "./ai/types";
 import "./styles.css";
 
 function App() {
@@ -12,6 +14,11 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [startupError, setStartupError] = useState("");
   const [notice, setNotice] = useState("");
+  const [ai, setAi] = useState<Setup | null>(null);
+  const [aiError, setAiError] = useState("");
+  const [loginDestination, setLoginDestination] = useState(() =>
+    location.pathname.match(/^\/ai(?:\/|$)/) ? location.pathname : "/tasks",
+  );
   function navigate(path: string) {
     history.pushState({}, "", path);
     setRoute(location.pathname);
@@ -28,6 +35,8 @@ function App() {
     };
     const expired = () => {
       setUser(null);
+      setAi(null);
+      setAiError("");
       clearCsrf();
       history.replaceState({}, "", "/login");
       setRoute("/login");
@@ -46,8 +55,10 @@ function App() {
     try {
       const current = await api<User>("/auth/me", "GET", undefined, false);
       setUser(current);
-      history.replaceState({}, "", "/tasks");
-      setRoute("/tasks");
+      if (!location.pathname.match(/^\/ai(?:\/|$)/)) {
+        history.replaceState({}, "", "/tasks");
+        setRoute("/tasks");
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setNotice("");
@@ -63,6 +74,21 @@ function App() {
   useEffect(() => {
     void load();
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    setAiError("");
+    api<Setup>("/ai/availability", "GET", undefined, false)
+      .then((setup) => { if (active) setAi(setup); })
+      .catch((e) => { if (active) setAiError(message(e)); });
+    return () => { active = false; };
+  }, [user]);
+  function loggedOut() {
+    setUser(null);
+    setAi(null);
+    setAiError("");
+    navigate("/login");
+  }
   if (loading)
     return (
       <div className="startup" role="status">
@@ -78,14 +104,14 @@ function App() {
         <button onClick={load}>Try again</button>
       </main>
     );
+  if (user && route.match(/^\/ai(?:\/|$)/))
+    return <AiWorkspace key={user.id} user={user} setup={ai} initialError={aiError} route={route} onLogout={loggedOut} />;
   if (user)
     return (
       <Tasks
         user={user}
-        onLogout={() => {
-          setUser(null);
-          navigate("/login");
-        }}
+        aiEnabled={ai?.enabled}
+        onLogout={loggedOut}
       />
     );
   return (
@@ -96,7 +122,8 @@ function App() {
       notice={notice}
       onLogin={(current) => {
         setUser(current);
-        navigate("/tasks");
+        navigate(loginDestination);
+        setLoginDestination("/tasks");
       }}
     />
   );

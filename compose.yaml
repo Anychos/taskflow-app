@@ -1,7 +1,8 @@
 name: taskflow
 services:
   db:
-    image: postgres:17.9-alpine
+    image: taskflow-postgres:17.9-vector0.8.7
+    build: ./postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Create .env from .env.example}
       POSTGRES_USER: ${POSTGRES_USER:?Create .env from .env.example}
@@ -26,6 +27,21 @@ services:
       SESSION_HOURS: ${SESSION_HOURS:-24}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_LAB_ENABLED: ${AI_LAB_ENABLED:-false}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:41234/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-local}
+      LLM_MODEL_ID: ${LLM_MODEL_ID:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://host.docker.internal:41234/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-local}
+      EMBEDDING_MODEL_ID: ${EMBEDDING_MODEL_ID:-}
+      EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-60}
+      AI_CONTEXT_WINDOW: ${AI_CONTEXT_WINDOW:-10000}
+      LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-false}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://host.docker.internal:3002}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
     ports:
       - '127.0.0.1:8000:8000'
     depends_on:

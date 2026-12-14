@@ -2,6 +2,7 @@ from alembic import context
 
 from app.database import Base, engine
 from app import models  # noqa: F401
+from app.ai import models as ai_models  # noqa: F401
 
 target_metadata = Base.metadata
 
